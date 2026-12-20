@@ -1,22 +1,57 @@
 name: Compilar APK tablero TV
+
 on:
   push:
     branches: [ main ]
   workflow_dispatch:
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    # Para publicar la Release con el token automatico de Actions
+    # (sin secretos nuevos), igual que en Garza ERP.
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - name: Descargar el codigo
+        uses: actions/checkout@v4
+
+      - name: Instalar Java 17
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Instalar Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      - run: gradle assembleDebug --stacktrace
-      - uses: actions/upload-artifact@v4
+
+      - name: Compilar APK
+        run: gradle assembleDebug --stacktrace
+
+      - name: Guardar el APK para descargar
+        uses: actions/upload-artifact@v4
         with:
           name: garza-tablero-tv-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      # Cada compilacion verde se publica como Release del
+      # repositorio (publico) con la APK adjunta con nombre fijo.
+      # Asi en la MiBox se descarga directo con la app Downloader,
+      # sin login, desde:
+      # https://github.com/temotobi15-pixel/GarzaTableroTV/releases/latest/download/garza-tablero-tv.apk
+      - name: Publicar Release para descargar en la TV
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NUMERO=${{ github.run_number }}
+          cp app/build/outputs/apk/debug/app-debug.apk garza-tablero-tv.apk
+          gh release create "tablero-$NUMERO" \
+            garza-tablero-tv.apk \
+            --repo "${{ github.repository }}" \
+            --title "Garza Tablero TV tablero-$NUMERO" \
+            --notes "Tablero de pedidos Garza para Android TV. Descarga directa en la MiBox con Downloader: https://github.com/temotobi15-pixel/GarzaTableroTV/releases/latest/download/garza-tablero-tv.apk" \
+          || gh release upload "tablero-$NUMERO" \
+            garza-tablero-tv.apk \
+            --repo "${{ github.repository }}" --clobber
