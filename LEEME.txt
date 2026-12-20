@@ -1,0 +1,38 @@
+GARZA TABLERO TV - Guia cortita
+================================
+
+Que es: tablero de pedidos para la television con TV box.
+Muestra los pedidos de hoy (Pendientes y Listos) ordenados
+por hora de recogida, se actualiza solo cada 15 segundos y
+suena una campanita cuando entra un pedido nuevo.
+
+1) Crear el repo y compilar
+   - Crea un repo nuevo en GitHub llamado GarzaTableroTV.
+   - Sube este proyecto tal cual (la raiz es esta carpeta).
+   - En Actions se compila solo; descarga el artifact
+     "garza-tablero-tv-apk" y dentro viene app-debug.apk.
+
+2) Instalar en la TV box
+   - Pasa el APK a la TV box (USB, Drive o descarga directa).
+   - Abrelo con el explorador de archivos de la TV.
+   - Si pide permiso de "origenes desconocidos" / "instalar
+     apps desconocidas", aceptalo para esa app y vuelve a abrir
+     el APK. Instala y abre "Garza Tablero".
+
+3) Primera configuracion (una sola vez, con el control)
+   - La direccion de Supabase ya viene escrita.
+   - Pega la llave publicable (publishable key), la misma de
+     las tablets. Queda guardada solo en la television.
+   - NUNCA pongas la llave secreta.
+   - Toca "Guardar y mostrar pedidos".
+
+4) Uso diario
+   - No hay que tocar nada: se actualiza solo y la pantalla
+     se queda encendida mientras la app este abierta.
+   - Para cambiar la llave: boton "Configurar" arriba a la
+     derecha (con el control remoto).
+   - Si se va el internet, muestra un aviso y reintenta solo.
+
+Requisitos: TV box con Android 6 o mas nuevo e internet
+(WiFi del negocio). Los pedidos vienen de la seccion Pedidos
+de la app de las tablets, ya sincronizados en Supabase.
