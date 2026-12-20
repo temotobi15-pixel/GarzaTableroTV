@@ -5,6 +5,8 @@ Que es: tablero de pedidos para la television con TV box.
 Muestra los pedidos de hoy (Pendientes y Listos) ordenados
 por hora de recogida, se actualiza solo cada 15 segundos y
 suena una campanita cuando entra un pedido nuevo.
+Si no caben todos, las paginas rotan solas cada 8 segundos
+(nadie tiene que tocar la tele) y ninguna tarjeta se corta.
 
 1) Crear el repo y compilar
    - Crea un repo nuevo en GitHub llamado GarzaTableroTV.

@@ -10,6 +10,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,8 +21,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +40,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
@@ -296,7 +297,8 @@ private fun PantallaTablero(
                 horizontalArrangement = Arrangement.spacedBy(24.dp)
             ) {
                 ColumnaPedidos(
-                    titulo = "⏳ Pendientes (${pendientes.size})",
+                    titulo = "⏳ Pendientes",
+                    cantidad = pendientes.size,
                     colorTitulo = Dorado,
                     pedidos = pendientes,
                     ahora = ahora,
@@ -304,7 +306,8 @@ private fun PantallaTablero(
                     modifier = Modifier.weight(1.4f).fillMaxHeight()
                 )
                 ColumnaPedidos(
-                    titulo = "✅ Listos para recoger (${listos.size})",
+                    titulo = "✅ Listos para recoger",
+                    cantidad = listos.size,
                     colorTitulo = Verde,
                     pedidos = listos,
                     ahora = ahora,
@@ -319,33 +322,146 @@ private fun PantallaTablero(
 @Composable
 private fun ColumnaPedidos(
     titulo: String,
+    cantidad: Int,
     colorTitulo: Color,
     pedidos: List<PedidoTV>,
     ahora: LocalDateTime,
     vacio: String,
     modifier: Modifier = Modifier
 ) {
-    Column(modifier = modifier) {
-        Text(titulo, fontSize = 34.sp, fontWeight = FontWeight.Bold,
-            color = colorTitulo)
-        Spacer(Modifier.height(14.dp))
-        if (pedidos.isEmpty()) {
+    // La tele esta inerte: nadie hace scroll. Los pedidos se reparten
+    // en paginas que caben completas (ninguna tarjeta se corta) y la
+    // pagina rota sola cada 8 segundos.
+    BoxWithConstraints(modifier = modifier) {
+        val altoTitulo = 52.dp
+        val altoIndicador = 34.dp
+        val altoDisponible = maxHeight - altoTitulo - altoIndicador
+        val paginas = remember(pedidos, maxHeight, maxWidth) {
+            paginarPedidos(pedidos, altoDisponible, maxWidth)
+        }
+        var pagina by remember { mutableStateOf(0) }
+        LaunchedEffect(paginas.size) {
+            if (paginas.size > 1) {
+                while (true) {
+                    delay(8_000)
+                    pagina = (pagina + 1) % paginas.size
+                }
+            }
+        }
+        val paginaActual = if (paginas.isEmpty()) 0 else pagina % paginas.size
+
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().height(altoTitulo),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    titulo, fontSize = 34.sp, fontWeight = FontWeight.Bold,
+                    color = colorTitulo, maxLines = 1, softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Spacer(Modifier.width(10.dp))
+                // Contador en su propia pastilla: nunca se baja de linea.
+                Box(
+                    modifier = Modifier
+                        .background(Superficie, RoundedCornerShape(999.dp))
+                        .padding(horizontal = 14.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        "($cantidad)", fontSize = 30.sp,
+                        fontWeight = FontWeight.Bold, color = colorTitulo,
+                        maxLines = 1, softWrap = false
+                    )
+                }
+            }
+            if (pedidos.isEmpty()) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().weight(1f)
+                        .background(Superficie, RoundedCornerShape(18.dp))
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(vacio, fontSize = 28.sp, color = TextoSuave)
+                }
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    paginas[paginaActual].forEach { pedido ->
+                        TarjetaPedido(pedido, ahora)
+                    }
+                }
+            }
             Box(
-                modifier = Modifier.fillMaxSize()
-                    .background(Superficie, RoundedCornerShape(18.dp))
-                    .padding(24.dp),
+                modifier = Modifier.fillMaxWidth().height(altoIndicador),
                 contentAlignment = Alignment.Center
             ) {
-                Text(vacio, fontSize = 28.sp, color = TextoSuave)
-            }
-        } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                items(pedidos, key = { it.uuid }) { pedido ->
-                    TarjetaPedido(pedido, ahora)
+                if (paginas.size > 1) {
+                    val puntos = (0 until paginas.size).joinToString(" ") {
+                        if (it == paginaActual) "●" else "○"
+                    }
+                    Text(
+                        "Página ${paginaActual + 1} de ${paginas.size}   $puntos",
+                        fontSize = 22.sp, color = TextoSuave,
+                        maxLines = 1, softWrap = false
+                    )
                 }
             }
         }
     }
+}
+
+// Reparte los pedidos en paginas segun el alto real disponible,
+// estimando el alto de cada tarjeta (lineas de producto y nota,
+// contando los renglones que envuelven segun el ancho). Asi ninguna
+// tarjeta queda cortada a la mitad de la pantalla.
+private fun paginarPedidos(
+    pedidos: List<PedidoTV>,
+    altoDisponible: Dp,
+    anchoColumna: Dp
+): List<List<PedidoTV>> {
+    if (pedidos.isEmpty()) return emptyList()
+    val separacion = 14.dp
+    val paginas = mutableListOf<MutableList<PedidoTV>>()
+    var paginaActual = mutableListOf<PedidoTV>()
+    var altoUsado = 0.dp
+    for (pedido in pedidos) {
+        val alto = altoEstimadoTarjeta(pedido, anchoColumna)
+        val extra = if (paginaActual.isEmpty()) alto else separacion + alto
+        if (paginaActual.isNotEmpty() && altoUsado + extra > altoDisponible) {
+            paginas.add(paginaActual)
+            paginaActual = mutableListOf(pedido)
+            altoUsado = alto
+        } else {
+            paginaActual.add(pedido)
+            altoUsado += extra
+        }
+    }
+    if (paginaActual.isNotEmpty()) paginas.add(paginaActual)
+    return paginas
+}
+
+private fun altoEstimadoTarjeta(pedido: PedidoTV, anchoColumna: Dp): Dp {
+    // Caracteres aproximados por renglon a 28sp en esta columna.
+    val caracteresPorRenglon = (anchoColumna.value / 15f).toInt().coerceAtLeast(18)
+    fun renglones(texto: String): Int =
+        ((texto.length + caracteresPorRenglon - 1) / caracteresPorRenglon)
+            .coerceAtLeast(1)
+    var alto = 40.dp // relleno vertical de la tarjeta
+    alto += 46.dp // cliente + hora (36sp)
+    alto += 34.dp // espera / listo (26sp)
+    alto += 8.dp
+    for (linea in pedido.lineas) {
+        val texto = "• ${cantidadTexto(linea.cantidad)} " +
+            "${unidadTexto(linea.unidad, linea.cantidad)} — ${linea.nombre}"
+        alto += (36 * renglones(texto)).dp
+    }
+    if (pedido.nota.isNotBlank()) {
+        alto += 6.dp + (32 * renglones("📝 ${pedido.nota}")).dp
+    }
+    return alto + 10.dp // margen de seguridad para que nunca se corte
 }
 
 @Composable
@@ -369,7 +485,9 @@ private fun TarjetaPedido(pedido: PedidoTV, ahora: LocalDateTime) {
             Text(
                 pedido.cliente.ifBlank { "Cliente" },
                 fontSize = 36.sp, fontWeight = FontWeight.Bold,
-                color = Color.White, modifier = Modifier.weight(1f)
+                color = Color.White, maxLines = 1, softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
             Text(
                 pedido.horaRecogida.ifBlank { "--:--" },
@@ -398,7 +516,8 @@ private fun TarjetaPedido(pedido: PedidoTV, ahora: LocalDateTime) {
         Spacer(Modifier.height(8.dp))
         pedido.lineas.forEach { linea ->
             Text(
-                "• ${cantidadTexto(linea.cantidad)} ${unidadTexto(linea.unidad)}" +
+                "• ${cantidadTexto(linea.cantidad)} " +
+                    "${unidadTexto(linea.unidad, linea.cantidad)}" +
                     " — ${linea.nombre}",
                 fontSize = 28.sp, color = Color.White
             )
@@ -424,8 +543,14 @@ private fun cantidadTexto(cantidad: Double): String {
     else String.format(Locale.US, "%.3f", cantidad).trimEnd('0').trimEnd('.')
 }
 
-private fun unidadTexto(unidad: String): String =
-    if (unidad.equals("PIEZA", ignoreCase = true)) "pza" else "kg"
+private fun unidadTexto(unidad: String, cantidad: Double = 0.0): String =
+    when (unidad.trim().uppercase(Locale.ROOT)) {
+        "KG", "KILO", "KILOS", "" -> "kg"
+        "PIEZA", "PIEZAS", "PZA", "PZAS" -> "pza"
+        "LITRO", "LITROS", "L", "LT", "LTS" ->
+            if (cantidad == 1.0) "litro" else "litros"
+        else -> unidad.trim().lowercase(Locale.ROOT)
+    }
 
 private fun sonarCampanita() {
     runCatching {
